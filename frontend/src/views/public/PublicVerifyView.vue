@@ -2,7 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { CircleCheck, Document, Search } from '@element-plus/icons-vue'
+import { CircleCheck, Warning, Document, Search } from '@element-plus/icons-vue'
+import { useMock } from '@/api/mock'
 import StatusTag from '@/components/StatusTag.vue'
 import type { MerkleProofResult, VerificationResult } from '@/types'
 import { getMerkleProof, verifyByCertificateNo, verifyByPdf } from '@/api/verification'
@@ -13,6 +14,8 @@ const loading = ref(false)
 const certificateNo = ref(String(route.params.certificateNo || ''))
 const selectedFile = ref<File>()
 const result = ref<VerificationResult>()
+const verifyError = ref('')
+const proofError = ref(false)
 const merkleProof = ref<MerkleProofResult>()
 const resultTone = computed(() => {
   const value = result.value?.verify_result
@@ -28,30 +31,43 @@ function chooseFile(event: Event) {
 
 async function loadMerkleProof(no: string) {
   merkleProof.value = undefined
-  merkleProof.value = await getMerkleProof(no)
+  try { merkleProof.value = await getMerkleProof(no) }
+  catch { proofError.value = true }
 }
 
 async function verifyNo() {
-  if (!certificateNo.value) return ElMessage.warning('请输入证书编号')
+  if (!certificateNo.value.trim()) return ElMessage.warning('请输入证书编号')
   loading.value = true
+  result.value = undefined
+  merkleProof.value = undefined
+  verifyError.value = ''
+  proofError.value = false
   try {
     const no = certificateNo.value.trim()
     result.value = await verifyByCertificateNo(no)
     await loadMerkleProof(no)
     router.replace(`/public/verify/${encodeURIComponent(no)}`)
+  } catch {
+    verifyError.value = '此次验真没有完成，请检查服务连接后重试。不能据此判断证书有效。'
   } finally {
     loading.value = false
   }
 }
 
 async function verifyFile() {
-  if (!certificateNo.value) return ElMessage.warning('请输入证书编号')
+  if (!certificateNo.value.trim()) return ElMessage.warning('请输入证书编号')
   if (!selectedFile.value) return ElMessage.warning('请选择 PDF 文件')
   loading.value = true
+  result.value = undefined
+  merkleProof.value = undefined
+  verifyError.value = ''
+  proofError.value = false
   try {
     const no = certificateNo.value.trim()
     result.value = await verifyByPdf(no, selectedFile.value)
     await loadMerkleProof(no)
+  } catch {
+    verifyError.value = '此次验真没有完成，请检查服务连接后重试。不能据此判断证书有效。'
   } finally {
     loading.value = false
   }
@@ -69,6 +85,8 @@ onMounted(() => {
     </header>
 
     <main class="verify-main">
+      <p v-if="useMock" role="note" class="demo-note">演示数据 · 此页面使用虚构记录，不能验证正式证书。Merkle 和链上字段均为样例。</p>
+      <p v-if="verifyError" role="alert" class="demo-note">{{ verifyError }}</p>
       <section class="verify-workbench">
         <div class="verify-copy">
           <p>公共验真端</p>
@@ -100,7 +118,7 @@ onMounted(() => {
 
       <section v-if="result" class="verify-result panel" :class="resultTone">
         <div class="result-head">
-          <div class="result-icon"><el-icon><CircleCheck /></el-icon></div>
+          <div class="result-icon"><el-icon><CircleCheck v-if="resultTone === 'pass'" /><Warning v-else /></el-icon></div>
           <div>
             <span>验真结果</span>
             <h2>{{ result.verify_message }}</h2>
@@ -148,6 +166,7 @@ onMounted(() => {
               <dt>测试链交易哈希</dt><dd>{{ merkleProof.tx_hash || '暂无链上交易哈希，本地 Root 仍可用于 Proof 验证' }}</dd>
             </dl>
           </template>
+          <p v-else-if="proofError" role="status" class="merkle-empty">批次证明暂时无法获取；以上是本次证书查询的独立结果。</p>
           <p v-else class="merkle-empty">该证书所在批次尚未生成 Merkle Root，或本地测试链回执尚未写入；不影响编号验真和 PDF 哈希复验。</p>
         </div>
       </section>
@@ -156,6 +175,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.demo-note{padding:12px 16px;background:#fff7df;border:1px solid #e3c983;border-radius:8px;color:#604713}
 .verify-page{min-height:100vh;background:#f4f7fb}.verify-topbar{height:70px;background:#fff;border-bottom:1px solid #e6edf5;display:flex;justify-content:space-between;align-items:center;padding:0 46px}.verify-topbar b,.verify-topbar span{display:block}.verify-topbar span{font-size:12px;color:#7d8a9d;margin-top:4px}.verify-main{max-width:1180px;margin:0 auto;padding:34px 30px 46px}.verify-workbench{display:grid;grid-template-columns:minmax(0,1fr) 520px;gap:28px;align-items:end;margin-bottom:22px}.verify-copy p{color:#2563eb;font-weight:700;margin:0 0 10px}.verify-copy h1{font-size:38px;line-height:1.25;margin:0 0 12px;max-width:620px}.verify-copy span{color:#718096}.verify-panel{background:#fff;border:1px solid #e7edf5;border-radius:14px;padding:20px}.verify-form{display:flex;gap:10px}.verify-form .el-input{flex:1}.upload-row{align-items:center}.file-picker{height:32px;min-width:150px;display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid #dcdfe6;border-radius:4px;padding:0 11px;color:#606266;cursor:pointer;background:#fff}.file-picker input{display:none}.file-picker span{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.verify-result{border-left:5px solid #e2e8f0}.verify-result.pass{border-left-color:#10b981}.verify-result.danger{border-left-color:#ef4444}.verify-result.warning{border-left-color:#f59e0b}.result-head{display:flex;align-items:center;gap:16px;border-bottom:1px solid #edf0f4;padding-bottom:18px}.result-head>div:nth-child(2){flex:1}.result-head span{color:#7b8798}.result-head h2{font-size:22px;margin:5px 0 0}.result-icon{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:#eaf2ff;color:#2563eb;font-size:22px}.result-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#e7edf5;border:1px solid #e7edf5;border-radius:10px;overflow:hidden;margin-top:18px}.result-grid>div{background:#fff;padding:15px}.result-grid span,.result-grid b{display:block}.result-grid span{font-size:12px;color:#7d8a9d}.result-grid b{margin-top:5px}.hash-list{margin:18px 0 0}.hash-list dt{font-size:12px;color:#7d8a9d;margin-top:14px}.hash-list dd{margin:6px 0 0;word-break:break-all;font-family:Consolas,monospace;font-size:12px}.merkle-panel{margin-top:22px;padding-top:20px;border-top:1px solid #edf0f4}.merkle-title{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}.merkle-title span{font-size:12px;color:#7d8a9d}.merkle-title h3{margin:5px 0 0;font-size:18px}.merkle-grid{grid-template-columns:repeat(4,1fr)}.merkle-empty{margin:14px 0 0;color:#718096;line-height:1.7}
 @media (max-width: 768px){.verify-topbar{height:auto;min-height:62px;padding:10px 16px;gap:12px;flex-wrap:wrap}.verify-main{padding:22px 14px 32px}.verify-workbench{grid-template-columns:1fr;gap:18px}.verify-copy h1{font-size:28px}.verify-panel{padding:14px}.verify-form{flex-direction:column}.upload-row{align-items:stretch}.file-picker{box-sizing:border-box;width:100%}.file-picker span{max-width:calc(100vw - 100px)}.result-head{align-items:flex-start;flex-wrap:wrap}.result-head>div:nth-child(2){min-width:0}.result-head h2{font-size:18px}.result-grid{grid-template-columns:1fr 1fr}.result-grid b{overflow-wrap:anywhere}}
 @media (max-width: 480px){.result-grid{grid-template-columns:1fr}}

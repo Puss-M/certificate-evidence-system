@@ -1,7 +1,6 @@
 # 暑期实训：可信证书存证系统
 
 [![CI](https://github.com/Puss-M/certificate-evidence-system/actions/workflows/ci.yml/badge.svg)](https://github.com/Puss-M/certificate-evidence-system/actions/workflows/ci.yml)
-[![Backend Tests](https://img.shields.io/badge/backend-115%20tests%20passing-brightgreen.svg)](backend/tests)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.139-009688.svg?logo=fastapi)](backend/requirements.txt)
 [![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D.svg?logo=vuedotjs)](frontend/package.json)
@@ -11,6 +10,21 @@
 > 证书生命周期管理系统 + 哈希存证验真系统。
 
 主线闭环包括模板配置、Excel 导入、证书 PDF 与二维码生成、SHA-256 哈希、本地哈希链或测试链存证、扫码验真、撤销补发和审计日志。DID/VC、Merkle Root、多机构协同和可信简历属于后续扩展，不阻塞当前交付。
+
+## 一分钟看懂验真闭环
+
+证书的 PDF 字节没有变化，撤销之后还应通过吗？**不应通过**。下面的可执行演示用同一份 PDF 判断“内容是否一致”和“凭证现在是否有效”两个不同的问题。
+
+在新建并激活的 Python 3.12 虚拟环境中，从仓库根目录运行：
+
+```sh
+python -m pip install -r backend/requirements.txt httpx==0.28.1 pytest==9.1.1
+python -m pytest backend/tests/test_portfolio_lifecycle.py -q -s
+```
+
+演示用虚构学生创建批次并签发一份临时 PDF，分别按编号和原文件验真（PASS），改动副本（HASH_MISMATCH），撤销原证书，再用原编号和未改动的原 PDF 验真（REVOKED）。重复撤销须返回 409。任一结果不符，测试即失败。
+
+这条路径实际调用进程内 FastAPI 路由和 PDF 生成器；使用测试专用身份、内存 SQLite、临时目录和本地回执，不写生产数据库、不连链，也不证明生产身份或公链可信性。
 
 ## 当前工程
 

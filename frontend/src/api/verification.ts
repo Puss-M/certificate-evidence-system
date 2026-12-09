@@ -56,8 +56,11 @@ export async function verifyByPdf(certificateNo: string, file: File): Promise<Ve
     await wait(360)
     const row = certificates.find(item => item.certificate_no === certificateNo)
     if (!row) return buildResult({ certificate_no: certificateNo, result: 'NOT_FOUND' })
-    const isTampered = file.name.toLowerCase().includes('tamper') || file.name.includes('篡改')
-    const receiptExists = Boolean(row.receipt_id)
+    // Even in demo mode a filename is not evidence of integrity.
+    const bytes = await crypto.subtle.digest('SHA-256', await file.arrayBuffer())
+    const uploadedHash = Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('')
+    const isTampered = uploadedHash !== row.certificate_hash
+    const receiptExists = Boolean(row.receipt_id && receipts.some(item => item.receipt_id === row.receipt_id))
     const lifecycleInvalid = ['REVOKED', 'REISSUED', 'EXPIRED'].includes(row.status)
     const resultCode = lifecycleInvalid
       ? row.status
@@ -74,7 +77,7 @@ export async function verifyByPdf(certificateNo: string, file: File): Promise<Ve
       project_name: row.project_name,
       certificate_hash: row.certificate_hash,
       stored_hash: row.certificate_hash,
-      uploaded_hash: lifecycleInvalid || !receiptExists ? undefined : isTampered ? '0'.repeat(64) : row.certificate_hash,
+      uploaded_hash: uploadedHash,
       receipt_id: row.receipt_id,
       receipt_exists: receiptExists,
       hash_match: !lifecycleInvalid && receiptExists && !isTampered
