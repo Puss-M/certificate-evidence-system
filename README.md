@@ -16,6 +16,19 @@
 
 主线闭环包括模板配置、Excel 导入、证书 PDF 与二维码生成、SHA-256 哈希、本地哈希链或测试链存证、扫码验真、撤销补发和审计日志。DID/VC、Merkle Root、多机构协同和可信简历属于后续扩展，不阻塞当前交付。
 
+
+## 界面预览
+
+以下为开发过程中的真实界面截图（完整流程见 `docs/协作管理/演示验收脚本.md`）：
+
+| 登录 | 管理员工作台 |
+| --- | --- |
+| ![登录](docs/screenshots/login.jpg) | ![管理员工作台](docs/screenshots/dashboard.jpg) |
+| **证书管理** | **存证回执** |
+| ![证书管理](docs/screenshots/certificates.jpg) | ![存证回执](docs/screenshots/receipt.jpg) |
+
+> 默认分支为 `dev`。学生端当前通过 `student_no` 参数识别模拟学生，属于演示版能力；正式登录与 token 身份隔离仍待完成。
+
 ## 当前工程
 
 ```text
